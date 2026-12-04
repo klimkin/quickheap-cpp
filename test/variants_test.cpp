@@ -40,6 +40,18 @@ using AllKeys = decltype(std::tuple_cat(AllOpts<std::int32_t, Backend>{}, AllOpt
 
 using Variants = decltype(std::tuple_cat(AllKeys<qd::DefaultBackend>{}, AllKeys<qd::Scalar>{}));
 
+template <class T, class Backend>
+struct KeyBackend {
+    using Key = T;
+    using B = Backend;
+};
+
+template <class Backend>
+using KeysOn = std::tuple<KeyBackend<std::int32_t, Backend>, KeyBackend<std::uint32_t, Backend>,
+                          KeyBackend<std::int64_t, Backend>, KeyBackend<std::uint64_t, Backend>>;
+
+using KeyBackends = decltype(std::tuple_cat(KeysOn<qd::DefaultBackend>{}, KeysOn<qd::Scalar>{}));
+
 class SplitMix {
 public:
     std::uint64_t next() noexcept {
@@ -148,6 +160,40 @@ TEMPLATE_LIST_TEST_CASE("Variants pop in ascending order", "[variants]", Variant
         }
         heap.drain();
         heap.check();
+    }
+}
+
+TEMPLATE_LIST_TEST_CASE("insert_descending keeps the layer sorted", "[variants]", KeyBackends) {
+    using T = typename TestType::Key;
+    using S = qd::Lanes<T, typename TestType::B>;
+    SplitMix rng;
+    for (std::size_t len = 0; len <= 32; ++len) {
+        for (int round = 0; round < 300; ++round) {
+            std::vector<T> keys(len);
+            for (auto& key : keys) {
+                key = round % 2 == 0 ? mixed_key<T>(rng) : static_cast<T>(rng.next() % 4);
+            }
+            std::sort(keys.begin(), keys.end(), std::greater<>{});
+            const T e = len != 0 && round % 3 == 0 ? keys[rng.next() % len]
+                                                   : round % 2 == 0 ? mixed_key<T>(rng)
+                                                                    : static_cast<T>(rng.next() % 4);
+            auto expected = keys;
+            expected.push_back(e);
+            std::sort(expected.begin(), expected.end(), std::greater<>{});
+            INFO("len " << len << " round " << round);
+
+            // The whole-register kernel in an allocation of exactly the size it may touch.
+            const auto padded = (len / S::L + 1) * S::L;
+            std::vector<T> exact(padded);
+            std::copy(keys.begin(), keys.end(), exact.begin());
+            S::insert_shifted(exact.data(), len, e);
+            REQUIRE(std::equal(expected.begin(), expected.end(), exact.begin()));
+
+            auto layer = qd::Vec<T>::with_capacity(len);
+            layer.extend_from_slice(keys.data(), len);
+            qd::insert_descending<T, typename TestType::B>(layer, e);
+            REQUIRE(std::vector<T>(layer.data(), layer.data() + layer.size()) == expected);
+        }
     }
 }
 
