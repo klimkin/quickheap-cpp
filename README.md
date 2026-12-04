@@ -88,7 +88,10 @@ it back plus a random offset (`MonotoneConstantSize`). The plot shows `i32`
 and `i64` keys and divides time per pair by $\log_2 n$, so a comparison heap
 with constant per-level cost draws a flat line. Each point is the median of
 three separate passes over all sizes. The figure follows the layout of the
-upstream Rust README.
+upstream Rust README. The coloured solid lines are `Opts` variants of the same
+heap from the factorial analysis in
+[docs/variants-factorial.html](docs/variants-factorial.html): 201 is the flag
+set both languages share, 217 is Rust's best, and 219 is C++'s best.
 
 The table gives nanoseconds per push and pop pair for `u64` keys, the median
 of 3 trials. LLC misses counts `PERF_COUNT_HW_CACHE_MISSES` per pair at
@@ -98,28 +101,28 @@ implementations.
 
 | Heap | Algorithm | $2^{10}$ | $2^{15}$ | $2^{20}$ | $2^{25}$ | LLC misses |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| `std_priority_queue` | `std::priority_queue` binary heap | 34.4 | 51.8 | 82.0 | 180.6 | 28.244 |
-| `dary8` | 8-ary heap, hole sift | 15.1 | 17.6 | 41.6 | 254.2 | 7.739 |
-| `weak_heap` | Weak heap | 18.4 | 27.8 | 69.5 | 425.6 | 14.389 |
-| `radix_heap` | Radix heap, native | 25.4 | 30.1 | 33.9 | 40.6 | 0.857 |
-| `sequence_heap` | Sanders' sequence heap | 28.0 | 45.1 | 63.3 | 80.7 | 0.332 |
-| `s3q` | S3Q sample-sort queue | 18.5 | 19.5 | 23.7 | 32.6 | 1.102 |
-| `original_quickheap` | Original quickheap, Paredes & Navarro | 40.4 | 48.5 | 59.3 | 72.1 | 0.638 |
-| `scalar_quickheap` | Scalar quickheap | 35.6 | 48.5 | 61.8 | 78.2 | 1.197 |
-| `quickheap` | SimdQuickHeap, AVX2 | 15.5 | 16.7 | 19.6 | 24.3 | 1.021 |
+| `std_priority_queue` | `std::priority_queue` binary heap | 34.5 | 53.3 | 82.7 | 182.0 | 23.127 |
+| `dary8` | 8-ary heap, hole sift | 14.8 | 17.4 | 39.9 | 263.7 | 5.418 |
+| `weak_heap` | Weak heap | 18.4 | 28.0 | 71.0 | 450.8 | 13.322 |
+| `radix_heap` | Radix heap, native | 24.7 | 29.1 | 33.8 | 40.5 | 1.403 |
+| `sequence_heap` | Sanders' sequence heap | 28.3 | 46.5 | 64.7 | 82.8 | 1.217 |
+| `s3q` | S3Q sample-sort queue | 18.4 | 19.0 | 23.9 | 33.7 | 1.534 |
+| `original_quickheap` | Original quickheap, Paredes & Navarro | 40.6 | 49.3 | 61.5 | 75.0 | 1.376 |
+| `scalar_quickheap` | Scalar quickheap | 35.1 | 49.2 | 63.3 | 80.6 | 2.177 |
+| `quickheap` | SimdQuickHeap, AVX2 | 15.6 | 16.8 | 20.2 | 25.2 | 1.402 |
 | | | | | | | |
-| `custom_binary_heap` | Binary heap, swap sift | 18.2 | 28.2 | 86.1 | 595.5 | 15.826 |
-| `dary4` | 4-ary heap, hole sift | 11.1 | 21.2 | 39.5 | 284.7 | 8.055 |
-| `dary16` | 16-ary heap, hole sift | 18.2 | 26.0 | 45.1 | 221.5 | 9.531 |
-| `custom_dary4` | 4-ary heap, swap sift | 13.4 | 24.0 | 62.4 | 339.2 | 11.214 |
-| `custom_dary8` | 8-ary heap, swap sift | 17.9 | 22.8 | 57.9 | 271.6 | 10.281 |
-| `boost_dary4` | Boost 4-ary heap | 16.1 | 27.9 | 56.5 | 343.8 | 13.093 |
-| `external_radix_heap` | Radix heap, `iwiwi/radix-heap` | 34.7 | 36.4 | 39.7 | 43.1 | 0.519 |
-| `blocked_quickheap` | Quickheap, linked 128-slot blocks | 65.6 | 85.4 | 106.5 | 153.0 | 6.056 |
-| `boost_fibonacci` | Boost Fibonacci heap | 60.5 | 118.3 | 495.1 | 1581.2\* | 62.352\* |
-| `boost_pairing` | Boost pairing heap | 123.5 | 218.0 | 807.3 | 2917.9\* | 101.229\* |
-| `boost_binomial` | Boost binomial heap | 246.8 | 382.9 | 857.0 | 2075.3\* | 62.431\* |
-| `boost_skew` | Boost skew heap | 56.9 | 126.2 | 486.5 | 2491.0\* | 68.490\* |
+| `custom_binary_heap` | Binary heap, swap sift | 18.5 | 28.0 | 85.9 | 641.9 | 11.376 |
+| `dary4` | 4-ary heap, hole sift | 10.4 | 20.7 | 40.2 | 297.5 | 6.453 |
+| `dary16` | 16-ary heap, hole sift | 18.3 | 26.0 | 44.0 | 237.2 | 6.325 |
+| `custom_dary4` | 4-ary heap, swap sift | 12.9 | 23.3 | 62.5 | 353.9 | 10.039 |
+| `custom_dary8` | 8-ary heap, swap sift | 17.6 | 28.5 | 57.8 | 280.9 | 9.297 |
+| `boost_dary4` | Boost 4-ary heap | 15.6 | 27.4 | 55.6 | 355.6 | 11.017 |
+| `external_radix_heap` | Radix heap, `iwiwi/radix-heap` | 24.0 | 28.7 | 32.7 | 37.4 | 1.012 |
+| `blocked_quickheap` | Quickheap, linked 128-slot blocks | 64.1 | 86.2 | 107.1 | 151.7 | 5.823 |
+| `boost_fibonacci` | Boost Fibonacci heap | 67.6 | 123.5 | 519.0 | 1526.8\* | 42.410\* |
+| `boost_pairing` | Boost pairing heap | 125.8 | 233.2 | 895.9 | 2832.9\* | 64.745\* |
+| `boost_binomial` | Boost binomial heap | 251.8 | 388.9 | 904.6 | 2032.3\* | 42.669\* |
+| `boost_skew` | Boost skew heap | 55.6 | 126.5 | 554.8 | 2503.7\* | 48.423\* |
 
 Notes on the table:
 
@@ -133,12 +136,12 @@ Data types at $n = 2^{20}$, median of 5 trials:
 | Data type | Heap | ns/pair |
 | --- | --- | ---: |
 | `u32` | `quickheap` | 16.1 |
-| `u64` | `quickheap` | 19.7 |
-| `(u32,u32)` | `kv_quickheap` | 27.6 |
-| `(u64,u64)` | `kv_quickheap` | 35.1 |
+| `u64` | `quickheap` | 20.5 |
+| `(u32,u32)` | `kv_quickheap` | 27.7 |
+| `(u64,u64)` | `kv_quickheap` | 35.5 |
 
-Measured 2026-10-29 on an Intel Core Ultra 9 285K, pinned to P-core 5, with
-Clang 24 `-O3 -mavx2 -mbmi -mpopcnt`. The host was otherwise idle.
+Measured 2026-12-04 on an Intel Core Ultra 9 285K, pinned to P-core 3, with
+Clang 24 `-O3 -mavx2 -mbmi -mpopcnt`. Only background services ran on the host.
 [benchmark/ALGORITHMS.md](benchmark/ALGORITHMS.md) reproduces the plot and
 tables. [docs/cpp-vs-rust.md](docs/cpp-vs-rust.md) compares this port with
 the Rust crate on the same algorithm.
