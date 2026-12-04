@@ -92,6 +92,19 @@ struct Lanes<T, Avx2> {
         return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
     }
 
+    // The first `len` (< L) lanes from `ptr`, the rest zero; reads only ptr[0..len).
+    static Simd load_prefix(const T* ptr, std::size_t len) noexcept {
+        if constexpr (sizeof(T) == 4) {
+            const auto mask = _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<std::int32_t>(len)),
+                                                 _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
+            return _mm256_maskload_epi32(reinterpret_cast<const int*>(ptr), mask);
+        } else {
+            const auto mask = _mm256_cmpgt_epi64(_mm256_set1_epi64x(static_cast<std::int64_t>(len)),
+                                                 _mm256_setr_epi64x(0, 1, 2, 3));
+            return _mm256_maskload_epi64(reinterpret_cast<const long long*>(ptr), mask);
+        }
+    }
+
     static Simd to_signed_order(Simd value) noexcept {
         if constexpr (std::is_unsigned_v<T>) {
             return _mm256_xor_si256(value, splat(static_cast<T>(T{1} << (sizeof(T) * 8 - 1))));
@@ -173,6 +186,12 @@ struct Lanes<T, Scalar> {
     static Simd load(const T* ptr) noexcept {
         Simd result;
         std::copy_n(ptr, L, result.begin());
+        return result;
+    }
+
+    static Simd load_prefix(const T* ptr, std::size_t len) noexcept {
+        Simd result{};
+        std::copy_n(ptr, len, result.begin());
         return result;
     }
 
@@ -317,6 +336,26 @@ std::size_t push_position(const Vec<T>& pivots, T t) noexcept {
         return std::min(target_layer, len);
     }
     return partition_point(pivots.data(), len, [t](T p) { return t < p; });
+}
+
+// Mirrors `simd::insert_pos`: the number of leading keys greater than `e` in a layer sorted
+// in decreasing order, summed one register at a time without an early exit. Rust loads a
+// full register at every step and may read past the allocation; here the last partial
+// register is a masked load that reads only layer[0..len).
+template <class T, class Backend>
+std::size_t insert_pos(const T* layer, std::size_t len, T e) noexcept {
+    using S = SimdElem<T, Backend>;
+    const auto e_simd = S::splat(e);
+    std::size_t pos = 0;
+    std::size_t i = 0;
+    for (; i + S::L <= len; i += S::L) {
+        pos += static_cast<std::size_t>(std::countr_one(S::lt_bitmask(e_simd, S::load(layer + i))));
+    }
+    if (i < len) {
+        pos += static_cast<std::size_t>(
+            std::countr_one(S::lt_bitmask(e_simd, S::load_prefix(layer + i, len - i))));
+    }
+    return std::min(pos, len);
 }
 
 }

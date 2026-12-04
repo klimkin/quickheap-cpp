@@ -218,7 +218,8 @@ public:
         auto& layer = buckets_[target_layer];
 
         if (target_layer == pivots_.size() && layer.size() < N) {
-            const auto pos = partition_point(layer.data(), layer.size(), [t](T x) { return x > t; });
+            const auto pos = insert_pos<T, Backend>(layer.data(), layer.size(), t);
+            assert(pos == partition_point(layer.data(), layer.size(), [t](T x) { return x > t; }));
             layer.insert(pos, t);
         } else {
             layer.push(t);
