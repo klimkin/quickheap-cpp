@@ -14,6 +14,7 @@ pure noise, layout differences between instantiations included.
 import argparse
 import csv
 import html
+import io
 import itertools
 import json
 import random
@@ -21,6 +22,7 @@ import math
 from pathlib import Path
 import re
 import statistics
+import tarfile
 
 FACTORS = {"A1": 1, "A2": 2, "A3": 4, "A4": 8, "A5": 16, "A6": 64, "A7": 128, "A8": 256, "A9": 512, "dummy": 32}
 WORKLOADS = ("MonotoneConstantSize", "RandomConstantSize", "WorstCaseDescending", "MostlyPushDecreasing", "HeapSort")
@@ -101,23 +103,43 @@ def workload_name(raw):
     return re.sub(r"<.*>$", "", raw.rsplit("::", 1)[-1])
 
 
-def load(directory):
-    """Return {(pass, elem, workload, n): {opts: log of median ns per op}}."""
-    cells = {}
-    paths = sorted(Path(directory).glob("pass-*.csv"))
-    if not paths:
-        raise SystemExit(f"{directory}: no pass-*.csv files")
-    for path in paths:
-        samples = {}
+def pass_streams(source):
+    """Yield (pass name, text stream) for each pass-*.csv in a directory or a .tar.xz archive."""
+    source = Path(source)
+    if source.name.endswith(".tar.xz"):
+        with tarfile.open(source, "r:xz") as archive:
+            members = sorted((m for m in archive.getmembers()
+                              if m.isfile() and re.fullmatch(r"pass-\d+\.csv", Path(m.name).name)),
+                             key=lambda m: Path(m.name).name)
+            for member in members:
+                with io.TextIOWrapper(archive.extractfile(member), encoding="utf-8", newline="") as stream:
+                    yield Path(member.name).stem, stream
+        return
+    for path in sorted(source.glob("pass-*.csv")):
         with path.open(newline="", encoding="utf-8") as stream:
-            for row in csv.DictReader(stream):
-                value = heap_opts(row["heap"])
-                if value is None:
-                    continue
-                key = (path.stem, row["elem"], workload_name(row["workload"]), int(row["n"]))
-                samples.setdefault(key, {}).setdefault(value, []).append(float(row["nanos"]) / int(row["ops"]))
+            yield path.stem, stream
+
+
+def load(directory):
+    """Return {(pass, elem, workload, n): {opts: log of median ns per op}}.
+
+    `directory` holds pass-*.csv files, or is a .tar.xz archive of such a directory.
+    """
+    cells = {}
+    found = False
+    for name, stream in pass_streams(directory):
+        found = True
+        samples = {}
+        for row in csv.DictReader(stream):
+            value = heap_opts(row["heap"])
+            if value is None:
+                continue
+            key = (name, row["elem"], workload_name(row["workload"]), int(row["n"]))
+            samples.setdefault(key, {}).setdefault(value, []).append(float(row["nanos"]) / int(row["ops"]))
         for key, by_opts in samples.items():
             cells[key] = {value: math.log(statistics.median(times)) for value, times in by_opts.items()}
+    if not found:
+        raise SystemExit(f"{directory}: no pass-*.csv files")
     return cells
 
 
@@ -442,8 +464,11 @@ def main():
         print(",".join(items))
     elif args.command == "report":
         spec = json.loads(Path(args.spec).read_text(encoding="utf-8"))
+        base = Path(args.spec).resolve().parent
         sections = []
         for part in spec["sections"]:
+            # Relative data paths resolve against the spec file's directory.
+            part = part | {"directory": str(base / part["directory"])}
             if part["kind"] == "combinations":
                 rows = combination_rows(part["directory"], part.get("only"))
             elif part["kind"] == "predict":
