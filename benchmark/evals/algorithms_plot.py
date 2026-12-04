@@ -11,6 +11,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import factorial  # noqa: E402
 import plot  # noqa: E402
 
 
@@ -30,7 +31,18 @@ HEAPS = {
     "scalar_quickheap": ("ScalarQuickHeapL3", "black", ":"),
     "quickheap": ("SimdQuickHeapAvx2", "black", "--"),
 }
+# Variant lines in --variants order, matching the Rust README plot.
+VARIANT_COLOURS = ("#00979d", "#b5179e", "#e08a00", "#5a5ac8")
 ELEMS = ("i32", "i64")
+
+
+def variant_heaps(values):
+    """(heap name, label, colour, style) for each Opts value."""
+    heaps = []
+    for value, colour in zip(values, VARIANT_COLOURS):
+        flags = "+".join(f for f, bit in factorial.FACTORS.items() if value & bit and f != "dummy")
+        heaps.append((factorial.heap_name(value), f"SimdQuickHeapAvx2 {flags}", colour, "-"))
+    return heaps
 WORKLOAD = "MonotoneConstantSize"
 
 
@@ -38,6 +50,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--variants", type=lambda t: [int(v) for v in t.split(",")], default=[],
+                        help="comma-separated Opts values to draw next to quickheap")
     options = parser.parse_args()
     args = argparse.Namespace(metric="nanos", normalize="opslogn", heap=None, workload=WORKLOAD, elem=None)
     medians = {(s.sample.heap.split(" [")[0], s.sample.elem, s.sample.n): s.median
@@ -45,7 +59,8 @@ def main():
 
     fig, axes = plt.subplots(1, len(ELEMS), figsize=(21 / 2.54, 3.6), sharex=True, sharey=True)
     for axis, elem in zip(axes, ELEMS):
-        for heap, (label, colour, style) in HEAPS.items():
+        heaps = [(heap, *spec) for heap, spec in HEAPS.items()] + variant_heaps(options.variants)
+        for heap, label, colour, style in heaps:
             points = sorted((n, value) for (h, e, n), value in medians.items() if h == heap and e == elem)
             if not points:
                 raise SystemExit(f"{heap} {elem}: no {WORKLOAD} samples")

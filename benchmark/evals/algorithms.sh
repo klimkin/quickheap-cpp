@@ -11,6 +11,10 @@ cpu=${BENCH_CPU:-3}
 mkdir -- "$output"
 
 plot_heaps=std_priority_queue,dary8,weak_heap,radix_heap,sequence_heap,s3q,original_quickheap,scalar_quickheap,quickheap
+# PLOT_VARIANTS=201,219 adds SimdQuickHeap Opts variants to the plot passes only.
+if [[ -n ${PLOT_VARIANTS:-} ]]; then
+    plot_heaps=$plot_heaps,$(python3 "$(dirname "$0")/factorial.py" names "$PLOT_VARIANTS")
+fi
 table_heaps=$plot_heaps,custom_binary_heap,dary4,custom_dary4,custom_dary8,dary16,external_radix_heap,blocked_quickheap,boost_dary4
 slow_heaps=boost_fibonacci,boost_pairing,boost_binomial,boost_skew
 
