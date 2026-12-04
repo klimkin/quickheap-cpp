@@ -87,8 +87,10 @@ def heap_name(value):
 
 def heap_opts(raw):
     if raw.startswith("quickheap::SimdQuickHeap<"):
+        # SimdQuickHeap<T, S, P, OPTS> since the upstream pivot strategy parameter P,
+        # SimdQuickHeap<T, S, OPTS> before it; the default spelling is OPTS 0.
         args = [arg.strip() for arg in raw[raw.index("<") + 1:raw.rindex(">")].split(",")]
-        return int(args[2]) if len(args) > 2 else 0
+        return int(args[-1]) if len(args) > 2 and args[-1].isdigit() else 0
     if raw in NAMED:
         return NAMED[raw]
     match = re.fullmatch(r"quickheap_o(\d+)", raw)
