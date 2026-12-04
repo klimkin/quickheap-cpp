@@ -93,6 +93,15 @@ struct Lanes<T, Avx2> {
         return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
     }
 
+    // Lanes whose mask lane is all ones from `ptr`, the rest zero; masked lanes are not read.
+    static Simd load_masked(const T* ptr, Simd mask) noexcept {
+        if constexpr (sizeof(T) == 4) {
+            return _mm256_maskload_epi32(reinterpret_cast<const int*>(ptr), mask);
+        } else {
+            return _mm256_maskload_epi64(reinterpret_cast<const long long*>(ptr), mask);
+        }
+    }
+
     static void store(T* ptr, Simd value) noexcept {
         _mm256_storeu_si256(reinterpret_cast<__m256i*>(ptr), value);
     }
@@ -160,12 +169,14 @@ struct Lanes<T, Avx2> {
     // 0..len/L at their load addresses. The next push loads the same registers, so each load
     // forwards from one store of equal address and width instead of waiting for the store to
     // commit. Requires capacity for (len / L + 1) * L keys; lanes past `len` hold garbage.
+    // The register holding index `len` is a masked load, so slots past `len`, which may never
+    // have been written, are not read.
     static void insert_shifted(T* layer, std::size_t len, T e) noexcept {
         const auto e_simd = splat(e);
         const auto e_order = to_signed_order(e_simd);
         auto prev = e_simd;
         for (std::size_t i = 0; i <= len; i += L) {
-            auto cur = load(layer + i);
+            auto cur = i + L <= len ? load(layer + i) : load_masked(layer + i, lanes_below(len - i));
 #if defined(__GNUC__)
             // Hides that `cur` is memory, or clang turns the blend below into a masked store,
             // which cannot forward to later loads.
