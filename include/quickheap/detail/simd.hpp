@@ -348,8 +348,18 @@ struct SimdElem : Lanes<T, Backend> {
 };
 
 // `partition_point(|p| t < p)` over the decreasing pivots. Up to 64 pivots it uses
-// full-register loads that may read past `len`; the heap keeps 2 * L spare slots so those
-// reads stay inside the allocation.
+// full-register loads that may read past `len`; the heap keeps 2 * L spare slots, written
+// once by pivot_buffer, so those reads stay inside the allocation and read initialized memory.
+// A pivot vector whose first 128 slots are written once, so push_position's whole-register
+// loads past its length (at most L - 1 slots past a length of 64) read initialized memory.
+// Popping pivots and growing the vector keep those bytes.
+template <class T>
+Vec<T> pivot_buffer() {
+    auto pivots = Vec<T>::with_capacity(128);
+    std::fill(pivots.data(), pivots.data() + 128, T{});
+    return pivots;
+}
+
 template <class T, class Backend, bool EarlyExit = false>
 std::size_t push_position(const Vec<T>& pivots, T t) noexcept {
     using S = SimdElem<T, Backend>;

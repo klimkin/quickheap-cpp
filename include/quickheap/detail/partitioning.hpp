@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include "simd.hpp"
 #include "vec.hpp"
 
@@ -35,6 +36,9 @@ struct VecPartitioning {
         cur_layer.reserve(L);
         next_layer.reserve(n + L);
 
+        // The tail load reads a whole register past `n`; write those slots so it reads
+        // initialized memory.
+        std::fill(cur_layer.data() + n, cur_layer.data() + n + L, T{});
         cur_layer.set_len(n + L);
         next_layer.set_len(n + L);
 
@@ -66,6 +70,8 @@ struct VecPartitioning {
         const auto n = cur_layer.size();
 
         cur_layer.reserve(L);
+        // As in partition: the tail load reads a whole register past `n`.
+        std::fill(cur_layer.data() + n, cur_layer.data() + n + L, T{});
         for (std::size_t k = 0; k < 3; ++k) {
             assert(outs[k].empty());
             outs[k].reserve(n + L);
