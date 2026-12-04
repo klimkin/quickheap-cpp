@@ -6,7 +6,9 @@ of upstream Rust `9be8408`, so later algorithm work lands in both repositories
 against one baseline. The current code contains none of these changes. This
 file lists them so they can be ported to both sides. The key-only heap has since
 been realigned with upstream `fdc90e8`: SIMD insert positions for terminal pushes
-and fastrand pivot sampling.
+and fastrand pivot sampling. C++ then replaced upstream's SIMD insert position, whose
+loads stalled on store forwarding, with a scalar append for new minimums and a
+whole-register SIMD insert for the rest; RandomConstantSize runs 27–37% faster.
 
 Each commit message records the full measurement and test results. Run
 `git show <commit>` to see the code. That code predates the alignment: it
