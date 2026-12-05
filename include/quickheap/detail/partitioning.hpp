@@ -130,6 +130,10 @@ struct VecPartitioning {
 
         cur_keys.set_len(n + L);
         cur_vals.set_len(n + L);
+        // The tail loads read a whole register past `n`; write those slots so they read
+        // initialized memory.
+        std::fill(cur_keys.data() + n, cur_keys.data() + n + L, T{});
+        std::fill(cur_vals.data() + n, cur_vals.data() + n + L, T{});
         next_keys.set_len(n + L);
         next_vals.set_len(n + L);
 
