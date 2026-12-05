@@ -117,7 +117,7 @@ key a pop returns.
 | --- | --- |
 | `pop_into(T&)` returns `bool` instead of an optional | GCC returns `std::optional<T>` through a stack spill, which stalled store forwarding on every pop |
 | One thread-local RNG object, no `Rc` clone per call | C++ has no `Rc`; Rust's `rng()` clones a reference-counted handle on every sample |
-| `Vec` growth uses `operator new` instead of `realloc` | A failed allocation throws `std::bad_alloc` and leaves the vector intact |
+| `Vec` growth throws `std::bad_alloc` when `realloc` fails | Leaves the vector intact; Rust aborts instead |
 | Key/value `push` reserves both columns before writing | Keeps keys and values paired if an allocation throws; Rust aborts instead |
 | `partition` removes the new pivot if partitioning throws | Keeps the heap valid after `std::bad_alloc`; Rust aborts instead |
 
