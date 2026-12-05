@@ -1,96 +1,90 @@
 {
-  "title": "SimdQuickHeap variants A1 to A9: factorial analysis",
-  "intro": "Goal: measure the effect of each SimdQuickHeap variant flag and find the best combination, separately for C++ and for Rust. The languages are never compared with each other. Each cell is the change in median time per operation when the term is on, as a 95% interval over passes. Run of 2026-12-04 on an Intel Core Ultra 9 285K: C++ at quickheap-cpp 68e20c4, whose key-only heap mirrors upstream Rust fdc90e8, and Rust at the fork rebased onto upstream fdc90e8 (051f396). Both languages carry the straight-line A5 network (AVX2 for 32-bit keys). A screening design (32 runs, resolution IV) covered all nine flags plus a dummy bit that no code reads. A follow-up half fraction (32 runs, resolution VI) covered A1, A2, A4, A5, A6 and A7. A confirmation run measured nine Opts values against Opts 0 in seven passes. Every pass runs on one P-core with the design order shuffled; C++ and Rust ran at the same time on CPU 3 and CPU 5, and C++ follow-up and confirmation passes were split across both cores. Raw passes, machine descriptions and the run log are in benchmark/evals/data/factorial-20261204/.",
-  "sections": [
-    {
-      "heading": "C++ screening, 2^(10-5)",
-      "directory": "data/factorial-20261204/screen2-cpp.tar.xz",
-      "kind": "screening",
-      "text": "Main effects and two-factor alias chains, five passes on CPU 3. The dummy row is the noise floor from code layout alone. The A4×A6 and A5×A7 chain is A5×A7: A7's 32-key terminal layers bypass the 16-key network."
-    },
-    {
-      "heading": "Rust screening, 2^(10-5)",
-      "directory": "data/factorial-20261204/screen-rust.tar.xz",
-      "kind": "screening",
-      "text": "Five passes on CPU 5. In pass 2 a host stall hit Opts 340 i32 MonotoneConstantSize at n = 2^10; the size cutoff then skipped larger sizes of that cell, which the analysis drops."
-    },
-    {
-      "heading": "C++ follow-up, 2^(6-1) on A1 A2 A4 A5 A6 A7",
-      "directory": "data/factorial-20261204/follow2-cpp.tar.xz",
-      "kind": "half",
-      "factors": [
-        "A1",
-        "A2",
-        "A4",
-        "A5",
-        "A6",
-        "A7"
-      ],
-      "text": "A3, A8 and A9 held off. Passes 1 to 3 on CPU 3 and 4 to 5 on CPU 5; every main effect agrees within 0.2 points between the two cores."
-    },
-    {
-      "heading": "Rust follow-up, 2^(6-1) on A1 A2 A4 A5 A6 A7",
-      "directory": "data/factorial-20261204/follow-rust.tar.xz",
-      "kind": "half",
-      "factors": [
-        "A1",
-        "A2",
-        "A4",
-        "A5",
-        "A6",
-        "A7"
-      ],
-      "text": "Five passes on CPU 5."
-    },
-    {
-      "heading": "C++ predicted best combinations",
-      "directory": "data/factorial-20261204/follow2-cpp.tar.xz",
-      "kind": "predict",
-      "design": "half",
-      "factors": [
-        "A1",
-        "A2",
-        "A4",
-        "A5",
-        "A6",
-        "A7"
-      ],
-      "top": 10,
-      "text": "Main effects plus two-factor interactions from the follow-up, all 64 combinations against all off, best 10 shown."
-    },
-    {
-      "heading": "Rust predicted best combinations",
-      "directory": "data/factorial-20261204/follow-rust.tar.xz",
-      "kind": "predict",
-      "design": "half",
-      "factors": [
-        "A1",
-        "A2",
-        "A4",
-        "A5",
-        "A6",
-        "A7"
-      ],
-      "top": 10,
-      "text": ""
-    },
-    {
-      "heading": "C++ confirmation, measured against Opts 0",
-      "directory": "data/factorial-20261204/confirm2-cpp.tar.xz",
-      "kind": "combinations",
-      "text": "Seven passes, nine Opts values in a shuffled order per pass, passes 1 to 4 on CPU 3 and 5 to 7 on CPU 5. Opts 219 (A1+A2+A4+A5+A6+A7) measured −25.6% [−25.8, −25.4] against a predicted −25.4%; 217 and 221 measured −23.4%."
-    },
-    {
-      "heading": "Rust confirmation, measured against Opts 0",
-      "directory": "data/factorial-20261204/confirm-rust.tar.xz",
-      "kind": "combinations",
-      "text": "Seven passes on CPU 5. Opts 217 (A1+A4+A5+A6+A7) measured −29.4% [−29.9, −28.8] against a predicted −29.1%; adding A3 (221) or A2 (219) changes it by less than 0.4 points. Recomputed from the three quietest passes, every result moves by at most 0.3 points."
-    },
-    {
-      "heading": "C++ screening before the upstream alignment",
-      "directory": "data/factorial-20261204/screen-cpp.tar.xz",
-      "kind": "screening",
-      "text": "For reference: the same screening on quickheap-cpp d689d9b, before 68e20c4 mirrored upstream's SIMD terminal insert and fastrand pivot sampling. A1 drops from −9.2% to −5.7% after the alignment, mostly on MostlyPushDecreasing, where the cheaper baseline push leaves A1 less to save."
-    }
-  ]
+ "title": "SimdQuickHeap variants A1 to A9: factorial analysis",
+ "intro": "Goal: measure the effect of each SimdQuickHeap variant flag and find the best combination, separately for C++ and for Rust. The languages are never compared with each other. Each cell is the change in median time per operation when the term is on, as a 95% interval over passes. Run of 2026-12-04 23:03 to 2026-12-05 03:40 UTC on an Intel Core Ultra 9 285K: C++ at quickheap-cpp 5aec4a9 (whole-register terminal insert, initialized SIMD reads) and Rust at the fork fcb4ef2, rebased onto upstream 64dc581 (terminal append, whole-register terminal insert, initialized SIMD reads). Both languages carry the straight-line A5 network (AVX2 for 32-bit keys). A screening design (32 runs, resolution IV) covered all nine flags plus a dummy bit that no code reads. A follow-up half fraction (32 runs, resolution VI) covered A1, A2, A4, A5, A6 and A7. A confirmation run measured nine Opts values against Opts 0 in seven passes. Every pass runs on one P-core with the design order shuffled; C++ ran on CPU 3 and Rust on CPU 5 at the same time. RandomConstantSize draws keys below 2^15 in C++, as upstream a9f2518 did, and across 2^24 (i32) or 2^48 (i64) in Rust, as upstream 64dc581 does, so the two Random columns measure different key ranges. Raw passes, machine descriptions and the run log are in benchmark/evals/data/factorial-20261205/; the previous run, before the terminal-insert change, is in data/factorial-20261204/.",
+ "sections": [
+  {
+   "kind": "screening",
+   "directory": "data/factorial-20261205/screen-cpp.tar.xz",
+   "heading": "C++ screening, 2^(10-5)",
+   "text": "Five passes on CPU 3. The dummy row (−0.4%) is the noise floor from code layout alone. The A3×A4 / A7×A8 chain (−5.1%) is most likely A7×A8, since A3 and A4 have small main effects; the follow-up holds A8 off."
+  },
+  {
+   "kind": "screening",
+   "directory": "data/factorial-20261205/screen-rust.tar.xz",
+   "heading": "Rust screening, 2^(10-5)",
+   "text": "Five passes on CPU 5. The dummy row is −0.2%."
+  },
+  {
+   "kind": "half",
+   "directory": "data/factorial-20261205/follow-cpp.tar.xz",
+   "factors": [
+    "A1",
+    "A2",
+    "A4",
+    "A5",
+    "A6",
+    "A7"
+   ],
+   "heading": "C++ follow-up, 2^(6-1) on A1 A2 A4 A5 A6 A7",
+   "text": "A3, A8 and A9 held off. Five passes on CPU 3. A5×A7 is +4.6: A7's 32-key terminal layers bypass the 16-key network, so A5 gains less with A7 on."
+  },
+  {
+   "kind": "half",
+   "directory": "data/factorial-20261205/follow-rust.tar.xz",
+   "factors": [
+    "A1",
+    "A2",
+    "A4",
+    "A5",
+    "A6",
+    "A7"
+   ],
+   "heading": "Rust follow-up, 2^(6-1) on A1 A2 A4 A5 A6 A7",
+   "text": "Five passes on CPU 5. A5×A7 is +6.4, for the same reason."
+  },
+  {
+   "kind": "predict",
+   "directory": "data/factorial-20261205/follow-cpp.tar.xz",
+   "design": "half",
+   "factors": [
+    "A1",
+    "A2",
+    "A4",
+    "A5",
+    "A6",
+    "A7"
+   ],
+   "top": 10,
+   "heading": "C++ predicted best combinations",
+   "text": "Main effects plus two-factor interactions from the follow-up, all 64 combinations against all off, best 10 shown."
+  },
+  {
+   "kind": "predict",
+   "directory": "data/factorial-20261205/follow-rust.tar.xz",
+   "design": "half",
+   "factors": [
+    "A1",
+    "A2",
+    "A4",
+    "A5",
+    "A6",
+    "A7"
+   ],
+   "top": 10,
+   "heading": "Rust predicted best combinations",
+   "text": ""
+  },
+  {
+   "kind": "combinations",
+   "directory": "data/factorial-20261205/confirm-cpp.tar.xz",
+   "heading": "C++ confirmation, measured against Opts 0",
+   "text": "Seven passes on CPU 3, nine Opts values in a shuffled order per pass. Opts 219 (A1+A2+A4+A5+A6+A7) measured −34.1% [−34.9, −33.2] against a predicted −33.7%. Paired against 219, the next best, 221 and 217, are 2.6 [2.2, 3.1] and 3.1 [2.8, 3.4] points slower."
+  },
+  {
+   "kind": "combinations",
+   "directory": "data/factorial-20261205/confirm-rust.tar.xz",
+   "heading": "Rust confirmation, measured against Opts 0",
+   "text": "Seven passes on CPU 5. Opts 221, 217 (A1+A4+A5+A6+A7) and 219 measured −36.5%, −36.1% and −35.9%; 217 was predicted at −35.9%. Paired against 217, 221 and 219 differ by −0.6 [−1.6, +0.4] and +0.4 [−0.5, +1.3] points, so the three are tied."
+  }
+ ]
 }
