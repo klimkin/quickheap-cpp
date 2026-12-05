@@ -281,6 +281,8 @@ template <typename T> void run_fixture(const Options &options, const Fixture<T> 
                 if (std::any_of(fixture.keys.begin(), fixture.keys.end(), reserved) ||
                     std::any_of(fixture.setup_keys.begin(), fixture.setup_keys.end(), reserved)) {
                     if (options.explicit_heaps) throw std::runtime_error("fixture contains reserved sentinel keys");
+                    std::cerr << "skip " << heap.name << '/' << fixture_workload_name(fixture.workload) << '/'
+                              << key_name<T>() << '/' << fixture.n << ": reserved sentinel keys\n";
                     return;
                 }
             }
