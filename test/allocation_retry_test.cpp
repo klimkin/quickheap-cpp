@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <new>
+#include <vector>
 
 namespace {
 int allocations_before_failure = -1;
@@ -64,10 +65,55 @@ template <typename T> bool retries_preserve_rows() {
     return !heap.try_pop();
 }
 
+// Fails the first pop's partition under each small budget, then drains the heap: every row
+// must come back once, in key order, with its value. Returns false if no pop threw.
+template <typename T> bool pop_retries_preserve_rows() {
+    constexpr int rows = 1000;
+    bool any_thrown = false;
+    for (int budget = 0; budget < 6; ++budget) {
+        quickheap::KvSimdQuickHeap<T> heap;
+        for (int i = 0; i < rows; ++i) {
+            heap.push(static_cast<T>(i * 7919 % rows), static_cast<T>(i));
+        }
+        std::vector<bool> seen(rows, false);
+        int popped = 0;
+        T previous{};
+        allocations_before_failure = budget;
+        try {
+            const auto row = heap.pop();
+            seen[static_cast<int>(row.second)] = true;
+            previous = row.first;
+            ++popped;
+        } catch (const std::bad_alloc&) {
+            any_thrown = true;
+        }
+        allocations_before_failure = -1;
+        while (auto row = heap.try_pop()) {
+            const auto value = static_cast<int>(row->second);
+            if (value < 0 || value >= rows || seen[value] || row->first < previous ||
+                row->first != static_cast<T>(value * 7919 % rows)) {
+                return false;
+            }
+            seen[value] = true;
+            previous = row->first;
+            ++popped;
+        }
+        if (popped != rows) {
+            return false;
+        }
+    }
+    return any_thrown;
+}
+
 int main() {
     if (!retries_preserve_rows<std::int32_t>() || !retries_preserve_rows<std::uint32_t>() ||
         !retries_preserve_rows<std::int64_t>() || !retries_preserve_rows<std::uint64_t>()) {
         std::cerr << "key-value allocation retry lost rows\n";
+        return 1;
+    }
+    if (!pop_retries_preserve_rows<std::int32_t>() || !pop_retries_preserve_rows<std::uint32_t>() ||
+        !pop_retries_preserve_rows<std::int64_t>() || !pop_retries_preserve_rows<std::uint64_t>()) {
+        std::cerr << "key-value pop allocation retry lost rows\n";
         return 1;
     }
     std::cout << "key-value allocation retries preserve rows\n";
