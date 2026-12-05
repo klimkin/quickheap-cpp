@@ -157,6 +157,21 @@ def percent(log_ratio):
     return 100 * math.expm1(log_ratio)
 
 
+def balanced(cells, required):
+    """Keep only the (elem, workload, n) cells that every pass measured for every required Opts.
+
+    Dropping a cell from just the pass that lacks it would average each pass over a
+    different set of cells and bias the interval over passes.
+    """
+    runs = {run for run, *_ in cells}
+    complete = {}
+    for (run, *cell), by_opts in cells.items():
+        if all(value in by_opts for value in required):
+            complete.setdefault(tuple(cell), set()).add(run)
+    keep = {cell for cell, seen in complete.items() if seen == runs}
+    return {key: by_opts for key, by_opts in cells.items() if tuple(key[1:]) in keep}
+
+
 def contrasts(cells, design, terms):
     """Per pass and cell, each term's effect: mean log time at +1 minus mean at -1.
 
@@ -164,9 +179,7 @@ def contrasts(cells, design, terms):
     Returns {term: {(pass, elem, workload, n): effect}}.
     """
     out = {term: {} for term in terms}
-    for key, by_opts in cells.items():
-        if not all(value in by_opts for value in design):
-            continue
+    for key, by_opts in balanced(cells, design).items():
         for term in terms:
             high = [by_opts[value] for value in design if math.prod(levels(value)[f] for f in term) > 0]
             low = [by_opts[value] for value in design if math.prod(levels(value)[f] for f in term) < 0]
@@ -234,6 +247,7 @@ def print_table(rows):
 
 def combinations(directory, baseline=0):
     cells = load(directory)
+    cells = balanced(cells, set().union(*cells.values()))
     table = {}
     for scope in ("all",) + WORKLOADS:
         by_opts = {}
