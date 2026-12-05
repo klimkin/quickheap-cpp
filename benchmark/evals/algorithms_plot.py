@@ -32,7 +32,7 @@ HEAPS = {
     "quickheap": ("SimdQuickHeapAvx2", "black", "--"),
 }
 # Variant lines in --variants order, matching the Rust README plot.
-VARIANT_COLOURS = ("#00979d", "#b5179e", "#e08a00", "#5a5ac8")
+VARIANT_COLOURS = ("#00979d", "#b5179e", "#5a5ac8", "#6b8e23")
 ELEMS = ("i32", "i64")
 
 
