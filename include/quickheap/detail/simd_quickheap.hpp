@@ -21,7 +21,7 @@ template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
     static constexpr std::size_t N = 16;
     static constexpr std::size_t L = SimdElem<T, Backend>::L;
 
-    Vec<T> pivots_ = Vec<T>::with_capacity(128);
+    Vec<T> pivots_ = pivot_buffer<T>();
     std::vector<Vec<T>> buckets_ = std::vector<Vec<T>>(128);
     std::size_t size_ = 0;
 
@@ -133,7 +133,7 @@ template <class T, class Backend = DefaultBackend> class KvSimdQuickHeap {
     static constexpr std::size_t N = 16;
     static constexpr std::size_t L = SimdElem<T, Backend>::L;
 
-    Vec<T> pivots_ = Vec<T>::with_capacity(128);
+    Vec<T> pivots_ = pivot_buffer<T>();
     std::vector<Vec<T>> keys_ = std::vector<Vec<T>>(128);
     std::vector<Vec<T>> values_ = std::vector<Vec<T>>(128);
     std::size_t size_ = 0;
