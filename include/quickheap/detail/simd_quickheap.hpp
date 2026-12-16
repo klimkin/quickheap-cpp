@@ -18,8 +18,8 @@ namespace quickheap::detail {
 // elements between pivots i-1 and i. The terminal layer `buckets[pivots.size()]` stays sorted
 // in decreasing order whenever it holds at most N elements. Measured deviations from upstream:
 // pushes below the last pivot skip the pivot scan, the scan stops at the first register with a
-// smaller pivot, the terminal holds up to 32 keys, and layers of 9 to 16 keys sort with a
-// network.
+// smaller pivot, the terminal holds up to 32 keys, layers of 9 to 16 keys sort with a network,
+// and large layers pick the median of 7 or 15 samples.
 template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
     static constexpr std::size_t N = 32;
     static constexpr std::size_t L = SimdElem<T, Backend>::L;
@@ -43,6 +43,16 @@ template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
         return push_position<T, Backend, true>(pivots_, t);
     }
 
+    static std::pair<T, std::size_t> pick_pivot(const T* layer, std::size_t n) noexcept {
+        if (n >= 16384) {
+            return MedianOfM<15>::pick(layer, n);
+        }
+        if (n >= 1024) {
+            return MedianOfM<7>::pick(layer, n);
+        }
+        return MedianOfM<3>::pick(layer, n);
+    }
+
     [[gnu::noinline]] void partition() {
         const auto total_layers = pivots_.size() + 1;
 
@@ -57,7 +67,7 @@ template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
         auto& cur_layer = buckets_[pivots_.size()];
         auto& next_layer = buckets_[pivots_.size() + 1];
 
-        const auto [pivot, pivot_pos] = MedianOfM<3>::pick(cur_layer.data(), cur_layer.size());
+        const auto [pivot, pivot_pos] = pick_pivot(cur_layer.data(), cur_layer.size());
 
         pivots_.push(pivot);
 
