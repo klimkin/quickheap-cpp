@@ -14,9 +14,10 @@
 
 namespace quickheap::detail {
 
-// Mirrors `SimdQuickHeap` from the Rust crate's lib.rs. `pivots` decrease; `buckets[i]`
-// holds elements between pivots i-1 and i. The terminal layer `buckets[pivots.size()]`
-// stays sorted in decreasing order whenever it holds at most N elements.
+// `SimdQuickHeap` from the Rust crate's lib.rs. `pivots` decrease; `buckets[i]` holds
+// elements between pivots i-1 and i. The terminal layer `buckets[pivots.size()]` stays sorted
+// in decreasing order whenever it holds at most N elements. Measured deviations from upstream:
+// layers of 9 to 16 keys sort with a network.
 template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
     static constexpr std::size_t N = 16;
     static constexpr std::size_t L = SimdElem<T, Backend>::L;
@@ -26,7 +27,7 @@ template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
     std::size_t size_ = 0;
 
     static void sort_descending(Vec<T>& layer) noexcept {
-        sort_unstable_small(layer.data(), layer.size(), [](T a, T b) { return a > b; });
+        sort_terminal_descending(layer.data(), layer.size());
     }
 
     [[gnu::noinline]] void partition() {

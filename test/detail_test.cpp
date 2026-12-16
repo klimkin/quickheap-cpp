@@ -1,4 +1,5 @@
 #include "quickheap/detail/simd.hpp"
+#include "quickheap/detail/sort.hpp"
 #include "quickheap/detail/vec.hpp"
 
 #include <catch2/catch_template_test_macros.hpp>
@@ -90,6 +91,27 @@ TEMPLATE_LIST_TEST_CASE("insert_descending keeps the layer sorted", "[detail]", 
             }
             qd::insert_descending<T, typename TestType::B>(layer, e);
             REQUIRE(std::vector<T>(layer.data(), layer.data() + layer.size()) == expected);
+        }
+    }
+}
+
+TEMPLATE_TEST_CASE("sort_terminal_descending matches std::sort up to 16 keys", "[detail]",
+                   std::int32_t, std::uint32_t, std::int64_t, std::uint64_t) {
+    SplitMix rng;
+    for (std::size_t len = 0; len <= 16; ++len) {
+        for (int round = 0; round < 500; ++round) {
+            // Slots past `len` must keep their contents.
+            std::vector<TestType> layer(17, TestType{7});
+            for (std::size_t i = 0; i < len; ++i) {
+                layer[i] = round % 2 == 0 ? mixed_key<TestType>(rng)
+                                          : static_cast<TestType>(rng.next() % 4);
+            }
+            auto expected = layer;
+            std::sort(expected.begin(), expected.begin() + static_cast<std::ptrdiff_t>(len),
+                      std::greater<>{});
+            INFO("len " << len << " round " << round);
+            qd::sort_terminal_descending(layer.data(), len);
+            REQUIRE(layer == expected);
         }
     }
 }
