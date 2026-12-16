@@ -336,8 +336,10 @@ template <class T> Vec<T> pivot_buffer() {
 
 // `partition_point(|p| t < p)` over the decreasing pivots. Up to 64 pivots it loads whole
 // registers, up to L - 1 slots past `len`; `pivots` must come from pivot_buffer, so those slots
-// lie inside its 128 written ones.
-template <class T, class Backend> std::size_t push_position(const Vec<T>& pivots, T t) noexcept {
+// lie inside its 128 written ones. `EarlyExit` stops at the first register holding a pivot no
+// larger than `t`, since every later pivot is smaller still.
+template <class T, class Backend, bool EarlyExit = false>
+std::size_t push_position(const Vec<T>& pivots, T t) noexcept {
     using S = SimdElem<T, Backend>;
     const auto len = pivots.size();
     if (len <= 64) {
@@ -345,7 +347,13 @@ template <class T, class Backend> std::size_t push_position(const Vec<T>& pivots
         std::size_t target_layer = 0;
         for (std::size_t i = 0; i < len; i += S::L) {
             const auto vals = S::load(pivots.data() + i);
-            target_layer += static_cast<std::size_t>(std::countr_one(S::lt_bitmask(t_simd, vals)));
+            const auto c = static_cast<std::size_t>(std::countr_one(S::lt_bitmask(t_simd, vals)));
+            target_layer += c;
+            if constexpr (EarlyExit) {
+                if (c < S::L) {
+                    break;
+                }
+            }
         }
         return std::min(target_layer, len);
     }
