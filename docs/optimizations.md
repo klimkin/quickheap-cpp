@@ -4,7 +4,8 @@ From 2026-10-22 to 2026-10-25 the C++ heap carried optimizations that upstream
 Rust lacks. Commit `f9b3c84` then replaced the heap with a step-for-step mirror
 of upstream Rust `9be8408`, so later algorithm work lands in both repositories
 against one baseline. The current code contains none of these changes. This
-file lists them so they can be ported to both sides.
+file lists them so they can be ported to both sides. Both heaps have since
+moved to upstream `fdc90e8`'s pivot sampling, which draws from fastrand.
 
 Each commit message records the full measurement and test results. Run
 `git show <commit>` to see the code. That code predates the alignment: it
@@ -62,8 +63,8 @@ on sorted input, so the `is_sorted` gain, which skipped a network, should
 mostly not carry over. A sorting network for 9 to 16 keys may still beat
 insertion on random workloads, but no one has measured it against this code.
 
-**Division-free sampling (`c1f9de6`).** Already present. `random_range` in
-`rng.hpp` uses a widening multiply, like rand 0.10.
+**Division-free sampling (`c1f9de6`).** Already present. `FastRng::below` in
+`rng.hpp` uses a widening multiply, like fastrand 2.5.
 
 **Inline capacity check (`d2ab8c5`).** Already present. `Vec::push` checks
 `len_ == cap_` inline and grows out of line.
