@@ -30,6 +30,8 @@ HEAPS = {
     "scalar_quickheap": ("ScalarQuickHeapL3", "black", ":"),
     "quickheap": ("SimdQuickHeapAvx2", "black", "--"),
 }
+# Colours for --extra lines, in order, matching the Rust README plot.
+EXTRA_COLOURS = ("#00979d", "#b5179e", "#5a5ac8", "#6b8e23")
 ELEMS = ("i32", "i64")
 WORKLOAD = "MonotoneConstantSize"
 
@@ -38,14 +40,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path, nargs="+")
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--extra", action="append", default=[], metavar="HEAP=LABEL",
+                        help="also draw HEAP from the CSVs as a solid line named LABEL")
     options = parser.parse_args()
+    if len(options.extra) > len(EXTRA_COLOURS):
+        parser.error(f"at most {len(EXTRA_COLOURS)} --extra lines")
+    extra = [(heap, label, colour, "-") for (heap, label), colour in
+             zip((spec.split("=", 1) for spec in options.extra), EXTRA_COLOURS)]
     args = argparse.Namespace(metric="nanos", normalize="opslogn", heap=None, workload=WORKLOAD, elem=None)
     medians = {(s.sample.heap.split(" [")[0], s.sample.elem, s.sample.n): s.median
                for s in plot.summarize([sample for path in options.csv for sample in plot.read_samples(path, args)])}
 
     fig, axes = plt.subplots(1, len(ELEMS), figsize=(21 / 2.54, 3.6), sharex=True, sharey=True)
     for axis, elem in zip(axes, ELEMS):
-        for heap, (label, colour, style) in HEAPS.items():
+        for heap, label, colour, style in [(heap, *spec) for heap, spec in HEAPS.items()] + extra:
             points = sorted((n, value) for (h, e, n), value in medians.items() if h == heap and e == elem)
             if not points:
                 raise SystemExit(f"{heap} {elem}: no {WORKLOAD} samples")

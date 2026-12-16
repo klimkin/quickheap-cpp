@@ -80,7 +80,17 @@ first, then the rest. `algorithms_plot.py` draws the upstream README figure:
 `i32` and `i64` panels, log-scale axes, and the upstream labels, colours, and
 line styles. It plots the median of each heap and size, divided by
 $\log_2 n$, so a comparison sort's $n \log_2 n$ bound draws a horizontal
-line.
+line. `--extra HEAP=LABEL` draws one more heap from the CSVs as a solid
+coloured line. The README figure renders the archived 2026-12-05 run, in which
+`quickheap_o219` is the current heap and `quickheap` the heap before the fast
+paths:
+
+```sh
+tar -xJf benchmark/evals/data/algorithms-20261205.tar.xz -C build
+python3 benchmark/evals/algorithms_plot.py build/cpp-algorithms/plot-*.csv \
+    --extra "quickheap_o219=SimdQuickHeapAvx2 A1+A2+A4+A5+A6+A7" \
+    --output docs/img/algorithms.svg
+```
 
 For other workloads, key types, or heaps, call `quickheap_bench` directly. See
 [README.md](README.md#run-synthetic-workloads) for its options.

@@ -4,9 +4,12 @@
 
 Pure C++ port of [quickheap](https://github.com/RagnarGrootKoerkamp/quickheap).
 Descending pivots divide reusable buckets. Pop partitions oversized minimum
-buckets, then sorts at most 16 entries. The algorithm mirrors upstream Rust
-`SimdQuickHeap` step for step. x86-64 builds use AVX2 intrinsics and require an
-AVX2 CPU. `-o quickheap/*:scalar=True` builds portable scalar kernels.
+buckets, then sorts at most 32 keys, or 16 entries in the key/value heap. The
+key/value heap mirrors upstream Rust `KvSimdQuickHeap` at `9be8408` step for
+step. The key-only heap starts from upstream `SimdQuickHeap` and adds six
+measured fast paths, listed under [Performance](#performance). x86-64 builds
+use AVX2 intrinsics and require an AVX2 CPU. `-o quickheap/*:scalar=True`
+builds portable scalar kernels.
 
 ## Build and test
 
@@ -90,7 +93,15 @@ it back plus a random offset (`MonotoneConstantSize`). The plot shows `i32`
 and `i64` keys and divides time per pair by $\log_2 n$, so a comparison heap
 with constant per-level cost draws a flat line. Each point is the median of
 three separate passes over all sizes. The figure follows the layout of the
-upstream Rust README.
+upstream Rust README. The dashed `SimdQuickHeapAvx2` line is upstream's
+algorithm, as this port ran it before the fast paths. The teal line is the
+current heap, which adds A1 (pushes below the last pivot go straight to the
+terminal layer), A2 (terminal refill out of line), A4 (the pivot scan stops
+early), A5 (sorting network), A6 (the pivot sample grows with the layer), and
+A7 (terminal layer of up to 32 keys). Both lines come from one run on
+2026-12-05, pinned to P-core 3, with the same compiler and flags as the
+tables. Its raw output is in
+[benchmark/evals/data/algorithms-20261205.tar.xz](benchmark/evals/data/algorithms-20261205.tar.xz).
 
 The table gives nanoseconds per push and pop pair for `u64` keys, the median
 of 3 trials. LLC misses counts `PERF_COUNT_HW_CACHE_MISSES` per pair at
@@ -139,11 +150,12 @@ Data types at $n = 2^{20}$, median of 5 trials:
 | `(u32,u32)` | `kv_quickheap` | 27.6 |
 | `(u64,u64)` | `kv_quickheap` | 35.1 |
 
-Measured 2026-10-29 on an Intel Core Ultra 9 285K, pinned to P-core 5, with
-Clang 24 `-O3 -mavx2 -mbmi -mpopcnt`. The host was otherwise idle.
-[benchmark/ALGORITHMS.md](benchmark/ALGORITHMS.md) reproduces the plot and
-tables. [docs/cpp-vs-rust.md](docs/cpp-vs-rust.md) compares this port with
-the Rust crate on the same algorithm.
+Tables measured 2026-10-29, before the fast paths, on an Intel Core Ultra 9
+285K, pinned to P-core 5, with Clang 24 `-O3 -mavx2 -mbmi -mpopcnt`. The host
+was otherwise idle. [benchmark/ALGORITHMS.md](benchmark/ALGORITHMS.md)
+reproduces the plot and tables. [docs/cpp-vs-rust.md](docs/cpp-vs-rust.md)
+compares this port, before the fast paths, with the Rust crate on the same
+algorithm.
 
 ## Run benchmarks
 
