@@ -19,7 +19,7 @@ namespace quickheap::detail {
 // in decreasing order whenever it holds at most N elements. Measured deviations from upstream:
 // pushes below the last pivot skip the pivot scan, the scan stops at the first register with a
 // smaller pivot, the terminal holds up to 32 keys, layers of 9 to 16 keys sort with a network,
-// and large layers pick the median of 7 or 15 samples.
+// large layers pick the median of 7 or 15 samples, and pop refills the terminal out of line.
 template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
     static constexpr std::size_t N = 32;
     static constexpr std::size_t L = SimdElem<T, Backend>::L;
@@ -91,6 +91,14 @@ template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
         }
     }
 
+    // Out of line so pop's common path, a terminal that needs no refill, stays small.
+    [[gnu::noinline]] void refill_terminal() {
+        while (buckets_[pivots_.size()].size() > N) {
+            partition();
+        }
+        sort_descending(buckets_[pivots_.size()]);
+    }
+
   public:
     std::size_t capacity() const noexcept {
         std::size_t total = 0;
@@ -125,10 +133,7 @@ template <class T, class Backend = DefaultBackend> class SimdQuickHeap {
         }
 
         if (buckets_[pivots_.size()].size() > N) {
-            while (buckets_[pivots_.size()].size() > N) {
-                partition();
-            }
-            sort_descending(buckets_[pivots_.size()]);
+            refill_terminal();
         }
 
         auto& layer = buckets_[pivots_.size()];
