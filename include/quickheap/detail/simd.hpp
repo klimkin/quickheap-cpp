@@ -8,6 +8,7 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 #if defined(__AVX2__) && !defined(QUICKHEAP_FORCE_SCALAR)
@@ -89,6 +90,19 @@ template <class T> struct Lanes<T, Avx2> {
         return _mm256_loadu_si256(reinterpret_cast<const __m256i*>(ptr));
     }
 
+    // Lanes whose mask lane is all ones from `ptr`, the rest zero; masked lanes are not read.
+    static Simd load_masked(const T* ptr, Simd mask) noexcept {
+        if constexpr (sizeof(T) == 4) {
+            return _mm256_maskload_epi32(reinterpret_cast<const int*>(ptr), mask);
+        } else {
+            return _mm256_maskload_epi64(reinterpret_cast<const long long*>(ptr), mask);
+        }
+    }
+
+    static void store(T* ptr, Simd value) noexcept {
+        _mm256_storeu_si256(reinterpret_cast<__m256i*>(ptr), value);
+    }
+
     static Simd to_signed_order(Simd value) noexcept {
         if constexpr (std::is_unsigned_v<T>) {
             return _mm256_xor_si256(value, splat(static_cast<T>(T{1} << (sizeof(T) * 8 - 1))));
@@ -126,16 +140,19 @@ template <class T> struct Lanes<T, Avx2> {
         }
     }
 
-    // Bit i = len > i, computed as a vector compare against the lane indices.
-    static unsigned in_range(std::size_t len) noexcept {
+    // Lane i all ones when len > i, as a vector compare against the lane indices.
+    static Simd lanes_below(std::size_t len) noexcept {
         if constexpr (sizeof(T) == 4) {
-            return movemask(_mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<std::int32_t>(len)),
-                                               _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7)));
+            return _mm256_cmpgt_epi32(_mm256_set1_epi32(static_cast<std::int32_t>(len)),
+                                      _mm256_setr_epi32(0, 1, 2, 3, 4, 5, 6, 7));
         } else {
-            return movemask(_mm256_cmpgt_epi64(_mm256_set1_epi64x(static_cast<std::int64_t>(len)),
-                                               _mm256_setr_epi64x(0, 1, 2, 3)));
+            return _mm256_cmpgt_epi64(_mm256_set1_epi64x(static_cast<std::int64_t>(len)),
+                                      _mm256_setr_epi64x(0, 1, 2, 3));
         }
     }
+
+    // Bit i = len > i.
+    static unsigned in_range(std::size_t len) noexcept { return movemask(lanes_below(len)); }
 
     // Full-register store of the lanes whose bit is clear in `drop`, packed to the front.
     static void compress_store(T* dst, Simd value, unsigned drop) noexcept {
@@ -143,6 +160,36 @@ template <class T> struct Lanes<T, Avx2> {
         const auto shuffle = _mm256_load_si256(reinterpret_cast<const __m256i*>(row));
         _mm256_storeu_si256(reinterpret_cast<__m256i*>(dst),
                             _mm256_permutevar8x32_epi32(value, shuffle));
+    }
+
+    // Inserts `e` into layer[0..len), sorted in decreasing order, by rewriting whole registers
+    // 0..len/L at their load addresses. The next push loads the same registers, so each load
+    // forwards from one store of equal address and width instead of waiting for the store to
+    // commit. Requires capacity for (len / L + 1) * L keys; lanes past `len` hold garbage.
+    // The register holding index `len` is a masked load, so slots past `len`, which may never
+    // have been written, are not read.
+    static void insert_shifted(T* layer, std::size_t len, T e) noexcept {
+        const auto e_simd = splat(e);
+        const auto e_order = to_signed_order(e_simd);
+        auto prev = e_simd;
+        for (std::size_t i = 0; i <= len; i += L) {
+            auto cur =
+                i + L <= len ? load(layer + i) : load_masked(layer + i, lanes_below(len - i));
+#if defined(__GNUC__)
+            // Hides that `cur` is memory, or clang turns the blend below into a masked store,
+            // which cannot forward to later loads. No portable construct gives that barrier.
+            asm("" : "+x"(cur)); // NOLINT(portability-no-assembler)
+#endif
+            // Lane j takes key j - 1, the last lane of `prev` entering lane 0.
+            const auto shifted =
+                _mm256_alignr_epi8(cur, _mm256_permute2x128_si256(prev, cur, 0x21), 16 - sizeof(T));
+            const auto keep =
+                _mm256_and_si256(signed_gt(to_signed_order(cur), e_order), lanes_below(len - i));
+            const auto moved =
+                _mm256_blendv_epi8(shifted, e_simd, signed_gt(to_signed_order(shifted), e_order));
+            store(layer + i, _mm256_blendv_epi8(moved, cur, keep));
+            prev = cur;
+        }
     }
 };
 
@@ -201,6 +248,13 @@ template <class T> struct Lanes<T, Scalar> {
         for (; out < L; ++out) {
             dst[out] = value[0];
         }
+    }
+
+    // Same contract as the AVX2 kernel; writes only layer[0..len].
+    static void insert_shifted(T* layer, std::size_t len, T e) noexcept {
+        const auto pos = partition_point(layer, len, [e](T x) { return x > e; });
+        std::memmove(layer + pos + 1, layer + pos, (len - pos) * sizeof(T));
+        layer[pos] = e;
     }
 };
 
@@ -296,6 +350,22 @@ template <class T, class Backend> std::size_t push_position(const Vec<T>& pivots
         return std::min(target_layer, len);
     }
     return partition_point(pivots.data(), len, [t](T p) { return t < p; });
+}
+
+// Replaces upstream's `simd::insert_pos` + `Vec::insert`, whose scalar shift stores stalled the
+// next push's vector loads. Inserts `e` into `layer`, sorted in decreasing order; equal keys
+// keep no particular order. A key no larger than the last one (nearly every terminal push in
+// steady state) is a scalar append that the next pop reads back with a matching scalar load.
+template <class T, class Backend> void insert_descending(Vec<T>& layer, T e) {
+    using S = Lanes<T, Backend>;
+    const auto len = layer.size();
+    if (len == 0 || !(e > layer[len - 1])) {
+        layer.push(e);
+        return;
+    }
+    layer.reserve((len / S::L + 1) * S::L - len);
+    S::insert_shifted(layer.data(), len, e);
+    layer.set_len(len + 1);
 }
 
 }

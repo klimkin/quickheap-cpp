@@ -6,6 +6,9 @@ of upstream Rust `9be8408`, so later algorithm work lands in both repositories
 against one baseline. The current code contains none of these changes. This
 file lists them so they can be ported to both sides. Both heaps have since
 moved to upstream `fdc90e8`'s pivot sampling, which draws from fastrand.
+Upstream also finds the key-only heap's terminal insert positions with SIMD
+loads; C++ replaced those, which stalled on store forwarding, with a scalar
+append for new minimums and a whole-register SIMD insert for the rest.
 
 Each commit message records the full measurement and test results. Run
 `git show <commit>` to see the code. That code predates the alignment: it

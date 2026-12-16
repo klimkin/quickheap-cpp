@@ -1,0 +1,95 @@
+#include "quickheap/detail/simd.hpp"
+#include "quickheap/detail/vec.hpp"
+
+#include <catch2/catch_template_test_macros.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <limits>
+#include <tuple>
+#include <vector>
+
+namespace {
+
+namespace qd = quickheap::detail;
+
+template <class T, class Backend> struct KeyBackend {
+    using Key = T;
+    using B = Backend;
+};
+
+template <class Backend>
+using KeysOn = std::tuple<KeyBackend<std::int32_t, Backend>, KeyBackend<std::uint32_t, Backend>,
+                          KeyBackend<std::int64_t, Backend>, KeyBackend<std::uint64_t, Backend>>;
+
+using KeyBackends = decltype(std::tuple_cat(KeysOn<qd::DefaultBackend>{}, KeysOn<qd::Scalar>{}));
+
+class SplitMix {
+  public:
+    std::uint64_t next() noexcept {
+        auto z = state_ += 0x9e3779b97f4a7c15;
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111eb;
+        return z ^ (z >> 31);
+    }
+
+  private:
+    std::uint64_t state_ = 42;
+};
+
+template <class T> T mixed_key(SplitMix& rng) {
+    const auto r = rng.next();
+    switch (r % 8) {
+    case 0:
+        return std::numeric_limits<T>::lowest();
+    case 1:
+        return std::numeric_limits<T>::max();
+    case 2:
+    case 3:
+    case 4:
+        return static_cast<T>(r >> 59);
+    default:
+        return static_cast<T>(r >> 8);
+    }
+}
+
+}
+
+TEMPLATE_LIST_TEST_CASE("insert_descending keeps the layer sorted", "[detail]", KeyBackends) {
+    using T = typename TestType::Key;
+    using S = qd::Lanes<T, typename TestType::B>;
+    SplitMix rng;
+    for (std::size_t len = 0; len <= 32; ++len) {
+        for (int round = 0; round < 300; ++round) {
+            std::vector<T> keys(len);
+            for (auto& key : keys) {
+                key = round % 2 == 0 ? mixed_key<T>(rng) : static_cast<T>(rng.next() % 4);
+            }
+            std::sort(keys.begin(), keys.end(), std::greater<>{});
+            const T e = len != 0 && round % 3 == 0 ? keys[rng.next() % len]
+                        : round % 2 == 0           ? mixed_key<T>(rng)
+                                                   : static_cast<T>(rng.next() % 4);
+            auto expected = keys;
+            expected.push_back(e);
+            std::sort(expected.begin(), expected.end(), std::greater<>{});
+            INFO("len " << len << " round " << round);
+
+            // The whole-register kernel in an allocation of exactly the size it may touch.
+            const auto padded = (len / S::L + 1) * S::L;
+            std::vector<T> exact(padded);
+            std::copy(keys.begin(), keys.end(), exact.begin());
+            S::insert_shifted(exact.data(), len, e);
+            REQUIRE(std::equal(expected.begin(), expected.end(), exact.begin()));
+
+            auto layer = qd::Vec<T>::with_capacity(len);
+            for (const auto key : keys) {
+                layer.push(key);
+            }
+            qd::insert_descending<T, typename TestType::B>(layer, e);
+            REQUIRE(std::vector<T>(layer.data(), layer.data() + layer.size()) == expected);
+        }
+    }
+}
